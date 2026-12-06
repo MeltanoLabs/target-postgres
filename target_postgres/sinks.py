@@ -169,10 +169,21 @@ class PostgresSink(SQLSink[PostgresConnector]):
         Returns:
             A copy statement.
         """
-        columns_list = ", ".join(f'"{column.name}"' for column in columns)
-        sql: str = f'COPY "{full_table_name}" ({columns_list}) FROM STDIN'
-
-        return sql
+        quote = self.connector._engine.dialect.identifier_preparer.quote_identifier
+        columns_list = ", ".join(quote(column.name) for column in columns)
+        if isinstance(full_table_name, str):
+            table_name = quote(full_table_name)
+        else:
+            table_name = ".".join(
+                quote(part)
+                for part in (
+                    full_table_name.database,
+                    full_table_name.schema,
+                    full_table_name.table,
+                )
+                if part
+            )
+        return f"COPY {table_name} ({columns_list}) FROM STDIN"
 
     def _do_copy(
         self,
