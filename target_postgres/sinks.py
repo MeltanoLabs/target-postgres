@@ -135,23 +135,17 @@ class PostgresSink(SQLSink[PostgresConnector]):
         self,
         data: str | dict[str, t.Any] | list[t.Any],
     ) -> str | dict[str, t.Any] | list[t.Any]:
-        """Sanitizes null characters by replacing \u0000 with \ufffd."""
-
-        def replace_null_character(d: str) -> str:
-            return d.replace("\u0000", "\ufffd")
-
+        """Replace NULs in strings, including values nested in dicts or lists."""
         if isinstance(data, str):
-            data = replace_null_character(data)
+            return data.replace("\u0000", "\ufffd")
 
-        elif isinstance(data, dict):
-            for k in data:
-                if isinstance(data[k], str):
-                    data[k] = replace_null_character(data[k])
+        if isinstance(data, dict):
+            for key, value in data.items():
+                data[key] = self.sanitize_null_text_characters(value)
 
-        elif isinstance(data, list):
-            for i in range(0, len(data)):
-                if isinstance(data[i], str):
-                    data[i] = replace_null_character(data[i])
+        if isinstance(data, list):
+            for index, value in enumerate(data):
+                data[index] = self.sanitize_null_text_characters(value)
 
         return data
 
