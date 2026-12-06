@@ -456,17 +456,18 @@ class PostgresConnector(SQLConnector):
 
         columns = []
         for source_column in from_table.columns:
+            column_to_copy = source_column
             source_type = source_column.type
             if isinstance(source_type, ARRAY) and isinstance(
                 source_type.item_type, ENUM
             ):
                 # Register the copied enum with the new column before attaching it.
-                source_column = copy(source_column)
+                column_to_copy = copy(source_column)
                 array_type = copy(source_type)
                 array_type.item_type = source_type.item_type.copy()
                 array_type.item_type.create_type = False
-                source_column.type = array_type
-            column = source_column._copy()
+                column_to_copy.type = array_type
+            column = column_to_copy._copy()
             if isinstance(column.type, ENUM):
                 # The copied column uses the enum already owned by the database.
                 column.type.create_type = False
