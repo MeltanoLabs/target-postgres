@@ -516,13 +516,14 @@ class PostgresConnector(SQLConnector):
 
             items_type = items["type"]
 
-            # Case 2.2: items are a single type
-            if isinstance(items_type, str):
-                return ARRAY(self.to_sql_type({"type": items_type}))
+            # Keep nested arrays as JSON elements, including ragged arrays.
+            if items_type == "array" or (
+                isinstance(items_type, list) and "array" in items_type
+            ):
+                items = {"type": items_type}
 
-            # Case 2.3: items are a list of types
-            if isinstance(items_type, list):
-                return ARRAY(self.to_sql_type({"type": items_type}))
+            if isinstance(items_type, str | list):
+                return ARRAY(self.to_sql_type(items))
 
         # Case 3: tuples
         return ARRAY(JSONB()) if isinstance(items, list) else JSONB()

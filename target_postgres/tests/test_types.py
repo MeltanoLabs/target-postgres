@@ -3,7 +3,7 @@
 import pytest
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import types
-from sqlalchemy.dialects.postgresql import BIGINT, SMALLINT
+from sqlalchemy.dialects.postgresql import ARRAY, BIGINT, JSONB, SMALLINT, UUID
 
 from target_postgres.connector import NOTYPE, JSONSchemaToPostgres, PostgresConnector
 
@@ -274,3 +274,20 @@ class TestJSONSchemaToPostgres:
         result = to_postgres.to_sql_type({**base_vector_schema})
         assert isinstance(result, types.ARRAY)
         assert isinstance(result.item_type, types.INTEGER)
+
+
+@pytest.mark.parametrize(
+    ("items", "item_type"),
+    [
+        ({"type": "string", "format": "uuid"}, UUID),
+        ({"type": "string", "format": "date-time"}, types.TIMESTAMP),
+        ({"type": "integer", "minimum": 0, "maximum": 10}, SMALLINT),
+        ({"type": "array", "items": {"type": "integer"}}, JSONB),
+        ({"type": ["array", "null"], "items": {"type": "integer"}}, JSONB),
+    ],
+)
+def test_array_item_schema(connector, items, item_type) -> None:
+    """Derive scalar element types from their schema and retain nested JSON."""
+    sql_type = connector.to_sql_type({"type": "array", "items": items})
+    assert isinstance(sql_type, ARRAY)
+    assert type(sql_type.item_type) is item_type
