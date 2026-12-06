@@ -27,6 +27,7 @@ from sqlalchemy.dialects.postgresql import (
     ARRAY,
     BIGINT,
     BYTEA,
+    ENUM,
     JSONB,
     SMALLINT,
     UUID,
@@ -453,6 +454,10 @@ class PostgresConnector(SQLConnector):
             raise RuntimeError("Table already exists")
 
         columns = [column._copy() for column in from_table.columns]
+        for column in columns:
+            if isinstance(column.type, ENUM):
+                # The copied column uses the enum already owned by the database.
+                column.type.create_type = False
         if as_temp_table:
             new_table = sqlalchemy.Table(
                 table_name,
