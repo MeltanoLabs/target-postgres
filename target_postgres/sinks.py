@@ -475,7 +475,7 @@ class PostgresSink(SQLSink[PostgresConnector]):
             target_table = sqlalchemy.Table(
                 self.table_name,
                 metadata,
-                autoload_with=connection.engine,
+                autoload_with=connection,
                 schema=self.schema_name,
             )
 
