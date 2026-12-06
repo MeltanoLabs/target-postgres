@@ -13,6 +13,7 @@ import sys
 import threading
 import typing as t
 from contextlib import contextmanager, suppress
+from copy import copy
 from functools import cached_property
 from os import chmod, path
 from typing import cast
@@ -453,11 +454,23 @@ class PostgresConnector(SQLConnector):
         if self.table_exists(full_table_name=full_table_name):
             raise RuntimeError("Table already exists")
 
-        columns = [column._copy() for column in from_table.columns]
-        for column in columns:
+        columns = []
+        for source_column in from_table.columns:
+            source_type = source_column.type
+            if isinstance(source_type, ARRAY) and isinstance(
+                source_type.item_type, ENUM
+            ):
+                # Register the copied enum with the new column before attaching it.
+                source_column = copy(source_column)
+                array_type = copy(source_type)
+                array_type.item_type = source_type.item_type.copy()
+                array_type.item_type.create_type = False
+                source_column.type = array_type
+            column = source_column._copy()
             if isinstance(column.type, ENUM):
                 # The copied column uses the enum already owned by the database.
                 column.type.create_type = False
+            columns.append(column)
         if as_temp_table:
             new_table = sqlalchemy.Table(
                 table_name,

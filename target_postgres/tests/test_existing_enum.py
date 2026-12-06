@@ -2,13 +2,15 @@
 
 from unittest.mock import Mock
 
+import pytest
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import ENUM
+from sqlalchemy.dialects.postgresql import ARRAY, ENUM
 
 from target_postgres.connector import PostgresConnector
 
 
-def test_copy_table_reuses_existing_enum() -> None:
+@pytest.mark.parametrize("dimensions", [0, 1, 2])
+def test_copy_table_reuses_existing_enum(dimensions: int) -> None:
     """Create the staging table without creating or dropping the destination enum."""
     statements: list[str] = []
 
@@ -17,10 +19,11 @@ def test_copy_table_reuses_existing_enum() -> None:
 
     connection = sa.create_mock_engine("postgresql+psycopg://", capture)
     enum = ENUM("ONE", "TWO", name="companycategory", schema="public")
+    column_type = ARRAY(enum, dimensions=dimensions) if dimensions else enum
     destination = sa.Table(
         "destination",
         sa.MetaData(),
-        sa.Column("category", enum),
+        sa.Column("category", column_type, nullable=False),
     )
     connector = Mock(spec=PostgresConnector)
     connector.parse_full_table_name.return_value = (None, None, "staging")
@@ -39,5 +42,6 @@ def test_copy_table_reuses_existing_enum() -> None:
         "CREATE TEMPORARY TABLE staging (",
         "DROP TABLE staging",
     ]
-    assert "public.companycategory" in statements[0]
+    expected_type = "public.companycategory" + "[]" * dimensions
+    assert f"category {expected_type} NOT NULL" in statements[0]
     assert enum.create_type is True
