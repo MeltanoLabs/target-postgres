@@ -62,7 +62,7 @@ The following settings are automatically supported by the Meltano SDK and inheri
 
 | Setting                         | Required | Default                       | Description                                                                                                                                                                                                                                                                                              |
 | :------------------------------ | :------- | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| load_method                     | False    | TargetLoadMethods.APPEND_ONLY | The method to use when loading data into the destination. `append-only` will always write all input records whether that records already exists or not. `upsert` will update existing records and insert new records. `overwrite` will delete all existing records and insert all input records.         |
+| load_method                     | False    | TargetLoadMethods.APPEND_ONLY | Inherited from the Singer SDK. This target chooses append-only or upsert behavior based on the stream's key properties. See [Append-only loads](#append-only-loads). |
 | batch_size_rows                 | False    | None                          | Maximum number of rows in each batch.                                                                                                                                                                                                                                                                    |
 | validate_records                | False    | 1                             | Whether to validate the schema of the incoming streams.                                                                                                                                                                                                                                                  |
 | stream_maps                     | False    | None                          | Config object for stream maps capability. For more information check out [Stream Maps](https://sdk.meltano.com/en/latest/stream_maps.html).                                                                                                                                                              |
@@ -107,6 +107,30 @@ uv tool install meltanolabs-target-postgres
 ```
 
 ## Configuration
+
+### Append-only loads
+
+Streams without key properties append every record. Streams with key properties
+upsert on those keys. Setting `load_method` does not override this behavior.
+
+For example, use a stream map in `meltano.yml` to keep each version of a contact
+returned by the tap. Write to a new table so an existing primary-key constraint
+does not reject repeated contact IDs:
+
+```yaml
+plugins:
+  loaders:
+  - name: target-postgres
+    config:
+      stream_maps:
+        contacts:
+          __alias__: contacts_history
+          __key_properties__: []
+```
+
+If two syncs send the same contact ID, both records are inserted into
+`contacts_history`. The `id` field remains in each row. Replaying previously
+loaded records also appends them again.
 
 ### An Explanation of Various SSL Configuration Options
 
