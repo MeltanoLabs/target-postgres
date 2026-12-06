@@ -392,7 +392,6 @@ class PostgresConnector(SQLConnector):
         """
         _, schema_name, table_name = self.parse_full_table_name(full_table_name)
         meta = sqlalchemy.MetaData(schema=schema_name)
-        table: sqlalchemy.Table
         if not self.table_exists(full_table_name=full_table_name):
             return self.create_empty_table(
                 table_name=table_name,
@@ -403,9 +402,6 @@ class PostgresConnector(SQLConnector):
                 as_temp_table=as_temp_table,
                 connection=connection,
             )
-        meta.reflect(connection, only=[table_name])
-        meta_key = f"{schema_name}.{table_name}" if schema_name else table_name
-        table = meta.tables[meta_key]
 
         columns = self.get_table_columns(
             schema_name=cast("str", schema_name),
@@ -419,14 +415,14 @@ class PostgresConnector(SQLConnector):
                 column_object = columns[property_name]
 
             self.prepare_column(
-                full_table_name=table.fullname,
+                full_table_name=full_table_name,
                 column_name=property_name,
                 sql_type=self.to_sql_type(property_def),
                 connection=connection,
                 column_object=column_object,
             )
 
-        return meta.tables[meta_key]
+        return sqlalchemy.Table(table_name, meta, autoload_with=connection)
 
     def copy_table_structure(
         self,
