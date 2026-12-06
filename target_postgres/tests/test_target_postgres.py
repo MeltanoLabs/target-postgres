@@ -8,6 +8,7 @@ import io
 from contextlib import redirect_stdout
 from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 import sqlalchemy
@@ -904,3 +905,47 @@ def test_postgres_ssh_tunnel(postgres_config_ssh_tunnel):
 
     target = TargetPostgres(config=postgres_config_ssh_tunnel)
     sync_end_to_end(tap, target)
+
+
+def test_prepare_table_reflects_new_column(postgres_config_no_ssl) -> None:
+    """Use the new column when constructing the staging table."""
+    connector = PostgresConnector(postgres_config_no_ssl)
+    engine = connector._engine
+    source = sqlalchemy.Table(
+        f"schema_update_{uuid4().hex}",
+        sqlalchemy.MetaData(),
+        sqlalchemy.Column("id", sqlalchemy.Integer, primary_key=True),
+        schema="public",
+    )
+    try:
+        with engine.begin() as connection:
+            source.create(connection)
+
+        with engine.begin() as connection:
+            prepared = connector.prepare_table(
+                full_table_name=source.fullname,
+                schema={
+                    "type": "object",
+                    "properties": {
+                        "id": {"type": "integer"},
+                        "name": {"type": "string"},
+                    },
+                },
+                primary_keys=["id"],
+                connection=connection,
+            )
+            staging = connector.copy_table_structure(
+                full_table_name=f"stage_{uuid4().hex}",
+                from_table=prepared,
+                connection=connection,
+                as_temp_table=True,
+            )
+            connection.execute(staging.insert(), {"id": 1, "name": "new"})
+            assert (
+                connection.execute(sqlalchemy.select(staging.c.name)).scalar_one()
+                == "new"
+            )
+    finally:
+        with engine.begin() as connection:
+            source.drop(connection, checkfirst=True)
+        engine.dispose()
