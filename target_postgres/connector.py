@@ -393,7 +393,7 @@ class PostgresConnector(SQLConnector):
         _, schema_name, table_name = self.parse_full_table_name(full_table_name)
         meta = sqlalchemy.MetaData(schema=schema_name)
         table: sqlalchemy.Table
-        if not self.table_exists(full_table_name=full_table_name):
+        if not sqlalchemy.inspect(connection).has_table(table_name, schema=schema_name):
             return self.create_empty_table(
                 table_name=table_name,
                 meta=meta,
@@ -449,7 +449,7 @@ class PostgresConnector(SQLConnector):
         _, schema_name, table_name = self.parse_full_table_name(full_table_name)
         meta = sqlalchemy.MetaData(schema=schema_name)
         new_table: sqlalchemy.Table
-        if self.table_exists(full_table_name=full_table_name):
+        if sqlalchemy.inspect(connection).has_table(table_name, schema=schema_name):
             raise RuntimeError("Table already exists")
 
         columns = [column._copy() for column in from_table.columns]
