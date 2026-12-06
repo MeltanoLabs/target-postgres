@@ -6,6 +6,7 @@ import typing as t
 
 from singer_sdk import typing as th
 from singer_sdk.sql import SQLTarget
+from sqlalchemy.engine import URL, make_url
 
 from target_postgres.driver import PSYCOPG3
 from target_postgres.sinks import PostgresSink
@@ -64,6 +65,20 @@ class TargetPostgres(SQLTarget):
             "Need either the sqlalchemy_url to be set or host, port, user, "
             "password, and dialect+driver to be set"
         )
+
+        if self.config.get("use_copy"):
+            sqlalchemy_url = self.config.get("sqlalchemy_url")
+            if sqlalchemy_url is None:
+                url = URL.create(self.config["dialect+driver"])
+            else:
+                url = make_url(sqlalchemy_url)
+
+            if (
+                url.get_backend_name() != "postgresql"
+                or url.get_driver_name() != "psycopg"
+            ):
+                msg = f"use_copy requires the {PSYCOPG3} driver."
+                raise ValueError(msg)
 
         # If sqlalchemy_url is not being used and ssl_enable is on, ssl_mode must have
         # one of six allowable values. If ssl_mode is verify-ca or verify-full, a
