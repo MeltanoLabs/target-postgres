@@ -5,9 +5,11 @@ from __future__ import annotations
 # flake8: noqa
 import copy
 import io
+import json
 from contextlib import redirect_stdout
 from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 import sqlalchemy
@@ -904,3 +906,52 @@ def test_postgres_ssh_tunnel(postgres_config_ssh_tunnel):
 
     target = TargetPostgres(config=postgres_config_ssh_tunnel)
     sync_end_to_end(tap, target)
+
+
+@pytest.mark.parametrize("use_copy", [False, True])
+def test_copy_column_with_double_quote(
+    postgres_config_no_ssl, *, use_copy: bool
+) -> None:
+    """Load a record whose field name contains a literal double quote."""
+    stream_name = f"copy_quoted_column_{uuid4().hex}"
+    target = TargetPostgres(
+        config={
+            **postgres_config_no_ssl,
+            "use_copy": use_copy,
+            "default_target_schema": "public",
+        },
+    )
+    field_name = 'customer "label"'
+    messages = [
+        {
+            "type": "SCHEMA",
+            "stream": stream_name,
+            "schema": {
+                "type": "object",
+                "properties": {field_name: {"type": "string"}},
+            },
+            "key_properties": [],
+        },
+        {"type": "RECORD", "stream": stream_name, "record": {field_name: "example"}},
+    ]
+    engine = create_engine(target)
+    table = sqlalchemy.Table(stream_name, sqlalchemy.MetaData(), schema="public")
+    try:
+        target.listen(io.StringIO("\n".join(map(json.dumps, messages))))
+        with engine.connect() as connection:
+            reflected = sqlalchemy.Table(
+                stream_name,
+                sqlalchemy.MetaData(),
+                schema="public",
+                autoload_with=connection,
+            )
+            assert (
+                connection.execute(
+                    sqlalchemy.select(reflected.c[field_name])
+                ).scalar_one()
+                == "example"
+            )
+    finally:
+        with engine.begin() as connection:
+            table.drop(connection, checkfirst=True)
+        engine.dispose()
