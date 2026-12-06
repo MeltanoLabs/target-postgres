@@ -8,6 +8,7 @@ import io
 from contextlib import redirect_stdout
 from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 import sqlalchemy
@@ -904,3 +905,35 @@ def test_postgres_ssh_tunnel(postgres_config_ssh_tunnel):
 
     target = TargetPostgres(config=postgres_config_ssh_tunnel)
     sync_end_to_end(tap, target)
+
+
+def test_table_preparation_uses_only_one_connection(postgres_config_no_ssl) -> None:
+    """Create and use staging tables without checking out a second connection."""
+    connector = PostgresConnector(postgres_config_no_ssl)
+    engine = sqlalchemy.create_engine(
+        connector.get_sqlalchemy_url(postgres_config_no_ssl),
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=0,
+    )
+    connector._cached_engine = engine
+    schema = {"type": "object", "properties": {"id": {"type": "integer"}}}
+    target_name = f"public.load_{uuid4().hex}"
+    try:
+        with engine.connect() as connection:
+            prepared = connector.prepare_table(
+                full_table_name=target_name,
+                schema=schema,
+                primary_keys=["id"],
+                connection=connection,
+            )
+            staging = connector.copy_table_structure(
+                full_table_name=f"stage_{uuid4().hex}",
+                from_table=prepared,
+                connection=connection,
+                as_temp_table=True,
+            )
+            connection.execute(staging.insert(), {"id": 1})
+            assert connection.execute(sqlalchemy.select(staging.c.id)).scalar_one() == 1
+    finally:
+        engine.dispose()
