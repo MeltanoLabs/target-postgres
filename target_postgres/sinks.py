@@ -248,9 +248,8 @@ class PostgresSink(SQLSink[PostgresConnector]):
                     )
                     for column in columns
                 }
-                # No need to check for a KeyError here because the SDK already
-                # guarantees that all key properties exist in the record.
-                primary_key_tuple = tuple(record[key] for key in primary_keys)
+                # Compare the keys as they will be staged, after sanitization.
+                primary_key_tuple = tuple(insert_record[key] for key in primary_keys)
                 unique_records[primary_key_tuple] = insert_record
             data = list(unique_records.values())
         else:
